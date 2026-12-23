@@ -42,36 +42,65 @@ function ticks(){const cores=os.cpus();let idle=0,total=0
   for(const {times} of cores){idle+=times.idle; total+=Object.values(times).reduce((a,b)=>a+b,0)}
   return {idle,total,cpuName:cores[0]?.model||os.arch()}
 }
-export function sampler(){
-  const worker=win?windowsReader(powershell):null
-  let prev=ticks(),drive=[],nextDisk=0,pending,until=0,lastCounters,nextGpu=0
+// Start at most one refresh per provider. Never block a CPU sample on external I/O.
+function latest(fetch,clock,ttl,period=0){
+  let busy=false,value,expires=0,next=0
+  return ()=>{
+    const now=clock()
+    if(!busy&&now>=next){
+      busy=true
+      Promise.resolve().then(fetch).then(result=>{
+        value=result;expires=clock()+ttl;next=clock()+period
+      },error=>{
+        value=null;next=clock()+(error.code==='ENOENT'?60000:2000)
+      }).finally(()=>{busy=false})
+    }
+    return now<expires?value:null
+  }
+}
+export function sampler({clock=()=>performance.now(),windows=win,reader=windowsReader,readGpu=gpu,readDrives=disks}={}){
+  const workers=[]
+  function provider(kind){
+    const worker=reader(powershell,kind)
+    workers.push(worker)
+    return ()=>worker.read()
+  }
+  function rates(fetch){
+    let previous
+    return latest(async()=>{
+      const current=await fetch()
+      const result=activity(previous,current)
+      previous=current
+      return result
+    },clock,6000)
+  }
+  const storage=latest(readDrives,clock,40000,30000)
+  const nvidia=latest(readGpu,clock,6000)
+  const adapters=windows?latest(provider('gpu'),clock,9000):()=>null
+  const io=windows?rates(provider('disk')):process.platform==='linux'?rates(linuxCounters):()=>null
+  const traffic=windows?rates(provider('network')):null
+  let prev=ticks(),pending,until=0,disposed=false
   async function sample(){
-    const [nvidia,counters]=await Promise.all([
-      Date.now()<nextGpu?[]:gpu().catch(error=>{
-        if(error.code==='ENOENT')nextGpu=Date.now()+60000
-        return []
-      }),
-      worker?worker.read().catch(()=>null):process.platform==='linux'?linuxCounters():null,
-      Date.now()>nextDisk && disks().then(v=>{drive=v}).catch(()=>{drive=[]}).finally(()=>{nextDisk=Date.now()+30000}),
-    ])
-    const cards=mergeCards(nvidia,counters?.cards)
-    const rates=activity(lastCounters,counters)
-    lastCounters=counters
+    const counters=io()
+    const diskUsage=counters?.diskUsage??null
+    const network=(traffic?traffic():counters)?.network??null
+    const cards=mergeCards(nvidia()??[],adapters()?.cards)
+    const drive=storage()??[]
     const now=ticks(),delta=now.total-prev.total
     const cpuUsage=delta>0?Math.max(0,Math.min(100,100*(1-(now.idle-prev.idle)/delta))):null
     prev=now
     const total=os.totalmem()
-    return {time:Date.now(),cpu:{cpuName:now.cpuName,cpuUsage,memoryUsage:gib(total-os.freemem()),memoryTotal:gib(total)},gpu:cards,drive,...rates}
+    return {time:Date.now(),cpu:{cpuName:now.cpuName,cpuUsage,memoryUsage:gib(total-os.freemem()),memoryTotal:gib(total)},gpu:cards,drive,diskUsage,network}
   }
   function read(){
-    if(!pending || performance.now()>=until){
-      const start=performance.now()
-      until=Infinity
-      pending=sample().finally(()=>{until=start+700})
+    if(disposed)throw Error('Sampler disposed')
+    if(!pending || clock()>=until){
+      until=clock()+700
+      pending=sample()
     }
     return pending
   }
-  read.dispose=()=>worker?.dispose()
+  read.dispose=()=>{disposed=true;for(const worker of workers.splice(0))worker.dispose()}
   return read
 }
 export const inject=['connection','workspaceRegistry']

@@ -1,23 +1,23 @@
 import {spawn} from 'node:child_process'
 import {createInterface} from 'node:readline'
 
-// One request-driven worker avoids starting PowerShell and loading CIM on every poll.
-// Match GPU performance instances to DirectX by adapter LUID, not enumeration order.
-const script = String.raw`
-[Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
-$ErrorActionPreference = 'Stop'
-$clock = [Diagnostics.Stopwatch]::StartNew()
-$refresh = 0
-while ($null -ne [Console]::ReadLine()) {
-  $disk = @{}; $net = @{}; $memory = @{}; $engines = @{}
+// Isolate slow providers in request-driven workers. Do not query WMI on the hot path.
+const scripts = {
+disk: String.raw`
+  $disk = @{}
+  $category = [Diagnostics.PerformanceCounterCategory]::new('PhysicalDisk')
   try {
-    foreach ($d in Get-CimInstance Win32_PerfRawData_PerfDisk_PhysicalDisk) {
-      if ($d.Name -ne '_Total' -and $null -ne $d.PercentIdleTime) {
-        $disk[$d.Name] = $d.PercentIdleTime / 10000
-      }
+    foreach ($d in $category.ReadCategory()['% idle time'].Values) {
+      if ($d.InstanceName -ne '_Total') { $disk[$d.InstanceName] = $d.RawValue / 10000 }
     }
-  } catch {}
-  $ms = $clock.ElapsedMilliseconds
+  } catch {
+    foreach ($d in Get-CimInstance Win32_PerfRawData_PerfDisk_PhysicalDisk -OperationTimeoutSec 2) {
+      if ($d.Name -ne '_Total' -and $null -ne $d.PercentIdleTime) { $disk[$d.Name] = $d.PercentIdleTime / 10000 }
+    }
+  }
+  $out = @{disk=$disk; idle=$true; ms=$clock.ElapsedMilliseconds}`,
+network: String.raw`
+  $net = @{}
   foreach ($n in [Net.NetworkInformation.NetworkInterface]::GetAllNetworkInterfaces()) {
     if ($n.OperationalStatus -ne 'Up' -or $n.NetworkInterfaceType -eq 'Loopback') {continue}
     try {
@@ -25,6 +25,10 @@ while ($null -ne [Console]::ReadLine()) {
       $net[$n.Id] = @($s.BytesReceived, $s.BytesSent)
     } catch {}
   }
+  $out = @{net=$net; ms=$clock.ElapsedMilliseconds}`,
+gpu: String.raw`
+  $memory = @{}; $engines = @{}
+  $ms = $clock.ElapsedMilliseconds
   if ($ms -ge $refresh) {
     $adapters = @{}
     foreach ($a in Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\DirectX\*' -ErrorAction SilentlyContinue) {
@@ -35,39 +39,43 @@ while ($null -ne [Console]::ReadLine()) {
     }
     $refresh = $ms + 30000
   }
-  try {
-    foreach ($m in Get-CimInstance Win32_PerfRawData_GPUPerformanceCounters_GPUAdapterMemory) {
-      if ($m.Name -match 'luid_0x(\w{8})_0x(\w{8})_phys_') {
-        $memory[$Matches[1]+$Matches[2]] = $m.DedicatedUsage
-      }
-    }
-  } catch {}
-  try {
-    $rows = Get-CimInstance Win32_PerfFormattedData_GPUPerformanceCounters_GPUEngine -Filter 'UtilizationPercentage > 0'
-    foreach ($r in $rows) {
-      if ($r.Name -match 'luid_0x(\w{8})_0x(\w{8})_phys_(\d+_eng_\d+)') {
-        $id = $Matches[1]+$Matches[2]
-        if (!$engines[$id]) {$engines[$id] = @{}}
-        $engines[$id][$Matches[3]] += $r.UtilizationPercentage
-      }
-    }
-  } catch {$engines = $null}
+  $samples = (Get-Counter -Counter '\GPU Engine(*)\Utilization Percentage','\GPU Adapter Memory(*)\Dedicated Usage' -ErrorAction SilentlyContinue).CounterSamples
+  $hasEngine = @{}
+  foreach ($s in $samples) {
+    if ($s.Status -notin 0,1 -or $s.InstanceName -notmatch 'luid_0x(\w{8})_0x(\w{8})_phys_(\d+)(?:_eng_(\d+))?') {continue}
+    $id = $Matches[1]+$Matches[2]
+    if (!$Matches.ContainsKey(4)) { $memory[$id] = $s.CookedValue; continue }
+    $hasEngine[$id] = $true
+    if (!$engines[$id]) {$engines[$id] = @{}}
+    $engines[$id][($Matches[3]+'_'+$Matches[4])] += $s.CookedValue
+  }
   $cards = @(foreach ($id in $adapters.Keys) {
-    if ($memory.ContainsKey($id) -or ($engines -and $engines.ContainsKey($id))) {
+    if ($memory.ContainsKey($id) -or $hasEngine[$id]) {
       $card = $adapters[$id].Clone()
       $card.used = $memory[$id]
       $card.id = $id
       $card.usage = $null
-      if ($null -ne $engines) {
+      if ($hasEngine[$id]) {
         $card.usage = 0
         foreach ($load in $engines[$id].Values) {$card.usage = [Math]::Max([double]$card.usage, [double]$load)}
+        $card.usage = [Math]::Round($card.usage, 2)
       }
       $card
     }
   })
-  $out = @{ms=$ms; idle=$true; disk=$disk; net=$net; cards=$cards}
+  $out = @{cards=$cards}`
+}
+function script(kind) {
+  return String.raw`
+[Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
+$ErrorActionPreference = 'Stop'
+$clock = [Diagnostics.Stopwatch]::StartNew()
+$refresh = 0
+while ($null -ne [Console]::ReadLine()) {
+  ${scripts[kind]}
   [Console]::WriteLine(($out | ConvertTo-Json -Compress -Depth 4))
 }`
+}
 
 export function mergeCards(nvidia, cards = []) {
   const extra = cards.filter(c => !nvidia.length || c.vendor !== 0x10de)
@@ -81,7 +89,7 @@ export function mergeCards(nvidia, cards = []) {
   })))
 }
 
-export function windowsReader(executable) {
+export function windowsReader(executable, kind) {
   let worker
   function close(w) {
     if (!w || worker !== w) return
@@ -91,7 +99,7 @@ export function windowsReader(executable) {
     w.resolve?.(null)
   }
   function open() {
-    const child = spawn(executable, ['-NoProfile', '-NonInteractive', '-Command', script],
+    const child = spawn(executable, ['-NoProfile', '-NonInteractive', '-Command', script(kind)],
       {windowsHide: true, stdio: ['pipe', 'pipe', 'ignore']})
     const w = {child}
     for (const stream of [child, child.stdin, child.stdout]) stream.on('error', () => close(w))
@@ -113,7 +121,7 @@ export function windowsReader(executable) {
       clearTimeout(w.timer)
       return new Promise(resolve => {
         w.resolve = resolve
-        w.timer = setTimeout(() => close(w), 4500)
+        w.timer = setTimeout(() => close(w), kind==='gpu'?8000:4500)
         w.child.stdin.write('\n')
       })
     },
