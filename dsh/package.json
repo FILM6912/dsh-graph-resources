@@ -1,7 +1,8 @@
 {
-  "name":"@film6912/dsh-graph-resources", "version":"1.0.0", "private":true, "type":"module",
-  "description":"Graph Resources · CPU, RAM, NVIDIA GPU and storage monitor",
+  "name":"@film6912/dsh-graph-resources", "version":"2.0.0", "private":true, "type":"module",
+  "description":"Graph Resources · CPU, RAM, GPU, disk and network monitor",
   "engines":{"dsh":"^0.3.0-rc.1"},
-  "exports":{".":"./index.js","./client":"./client.js"},
+  "exports":{".":"./index.js","./client":"./client.js","./icon":"./icon.svg","./locale/*.json":"./locale/*.json"},
+  "files":["index.js","activity.js","windows.js","remote.js","client.js","cordis.patch.yml","icon.svg","locale/*.json"],
   "dsh":{"bundle":{"patch":"./cordis.patch.yml"},"client":{"platform":"web","immediately":true,"inject":["@deepseek-ai/dsh-client-ui-sidebar"]}}
 }

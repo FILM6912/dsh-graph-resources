@@ -6,7 +6,9 @@ Graph Resources appears below Workspaces in Standard mode and below Explorer in 
 
 Remote monitoring uses dsh-remote mirrors under the default `remote-workspaces` directory with an OpenSSH config alias, verified host key and noninteractive authentication. The Linux host needs Python 3 and `/proc`; NVIDIA metrics require `nvidia-smi`. Opening a remote project runs a read-only sampling process over SSH. Connection failures show an unavailable state instead of substituting local readings.
 
-To rebuild from the shared webview sources, run `npm ci --legacy-peer-deps` and `node build.mjs` in `dsh/build`. The optional Edge smoke test (`node check.mjs`) expects a Ryzen host with NVIDIA graphics. Set `TEST_MIRROR` to a trusted mirror directory to include SSH testing.
+V2 starts with CPU and RAM. Hover or use the arrow keys for historical values. The gear opens Combined / Stacked layouts, device visibility and order (drag or use ↑/↓), grid, tooltips, polling (1/2/5 s), history (30/60/300 s) and storage details. Save changes shares one view across Local and SSH workspaces in this browser. Sample history stays separate. The first workspace with existing V2 preferences seeds the shared settings. Disk is the busiest physical disk's active time, not capacity. Network shows aggregate non-loopback receive/send rates on a separate scale. Both need two readings on Windows/Linux. Windows can also use GPU performance counters; unsupported readings are hidden.
+
+Rebuild the DSH client with `npm ci --legacy-peer-deps` and `node build.mjs` in `dsh/build`. The optional Edge smoke test is `node check.mjs`. Set `TEST_MIRROR` to a trusted mirror directory to include SSH testing.
 
 ## คู่มือภาษาไทย
 
@@ -14,7 +16,7 @@ To rebuild from the shared webview sources, run `npm ci --legacy-peer-deps` and 
 
 กราฟอยู่ใต้ Workspaces ในโหมด Standard หรือใต้ Explorer ในโหมด IDE ลากแถบด้านบนเพื่อปรับความสูง ดับเบิลคลิกเพื่อคืนขนาดเดิม ถ้าเห็น `Unavailable` ให้ตรวจสอบการเชื่อมต่อของ workspace ที่เปิดอยู่ กราฟจะไม่แสดงค่าจากเครื่องนี้แทนเครื่องปลายทาง
 
-ถ้าจะแก้หน้าจอเฉพาะ DSH ให้เริ่มที่ `dsh/build/src/` ส่วนกราฟที่ใช้ร่วมกับ VS Code อยู่ใน `webview-ui/src/` ดู[โครงสร้างและวิธีทดสอบ](docs/ARCHITECTURE.md) ก่อนแก้ส่วนที่ใช้ร่วมกัน
+ชี้ที่เส้นกราฟเพื่อดูค่าย้อนหลัง กดเฟืองเพื่อเลือกกราฟรวม (Combined) หรือแยก (Stacked) แล้วเปิด GPU, VRAM, Disk หรือ Network ตามที่อุปกรณ์รองรับ ลากจุดด้านซ้ายเพื่อเรียงลำดับ กด Save changes เพื่อใช้ค่าร่วมกันทุก workspace ทั้ง Local และ SSH ในเบราว์เซอร์นี้ โดยแยกประวัติกราฟตาม workspace ดู[โครงสร้างและวิธีทดสอบ](docs/ARCHITECTURE.md)
 
 # Graph
 - Support for multiple NVIDIA GPUs

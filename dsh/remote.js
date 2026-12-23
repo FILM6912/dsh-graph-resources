@@ -4,12 +4,29 @@ import {join,relative,resolve} from 'node:path'
 import {homedir} from 'node:os'
 import {readFile} from 'node:fs/promises'
 import {createInterface} from 'node:readline'
+import {activity} from './activity.js'
 const ssh=process.platform==='win32'?join(process.env.SystemRoot||'C:\\Windows','System32/OpenSSH/ssh.exe'):'/usr/bin/ssh'
 const options=['-T','-o','BatchMode=yes','-o','StrictHostKeyChecking=yes','-o','ConnectTimeout=5','-o','ClearAllForwardings=yes','-o','ForwardAgent=no']
 const program=`import os,time,json,subprocess,sys,select
 def ticks():
     a=list(map(int,open('/proc/stat').readline().split()[1:9]))
     return sum(a),a[3]+a[4]
+def counters():
+    disk,net={},{}
+    try:
+        devices=set(os.listdir('/sys/block'))
+        for line in open('/proc/diskstats'):
+            f=line.split()
+            if len(f)>12 and f[2] in devices and not f[2].startswith(('loop','ram','zram','dm-','md')):
+                disk[f[2]]=int(f[12])
+    except (OSError,ValueError): pass
+    try:
+        for line in open('/proc/net/dev'):
+            name,_,values=line.strip().partition(':')
+            f=values.split()
+            if name!='lo' and len(f)>8: net[name]=[int(f[0]),int(f[8])]
+    except (OSError,ValueError): pass
+    return dict(ms=time.monotonic()*1000,disk=disk,net=net)
 name=next((s.split(':',1)[1].strip() for s in open('/proc/cpuinfo') if s.startswith('model name')),os.uname().machine)
 prev=ticks()
 time.sleep(.18)
@@ -26,7 +43,7 @@ while True:
         except OSError: pass
     try: gpu=subprocess.check_output(['nvidia-smi','--query-gpu=name,utilization.gpu,memory.used,memory.total,temperature.gpu','--format=csv,noheader,nounits'],timeout=3,text=True,stderr=subprocess.DEVNULL)
     except (OSError,subprocess.SubprocessError): gpu=''
-    print(json.dumps(dict(cpu=cpu,drive=drives,gpu=gpu)),flush=True)
+    print(json.dumps(dict(cpu=cpu,drive=drives,gpu=gpu,counters=counters())),flush=True)
     if not select.select([sys.stdin],[],[],12)[0] or not sys.stdin.readline(): break`
 const command=`python3 -u -c "import base64;exec(base64.b64decode('${Buffer.from(program).toString('base64')}'))"`
 export function remoteReader(parseGpu){
@@ -47,6 +64,9 @@ export function remoteReader(parseGpu){
       try{
         const data=JSON.parse(line)
         if(!data.cpu||!Array.isArray(data.drive))return
+        Object.assign(data,activity(s.previous,data.counters))
+        s.previous=data.counters
+        delete data.counters
         data.gpu=parseGpu(data.gpu);data.time=Date.now();data.source='SSH · '+meta.alias
         clearTimeout(s.timeout);s.timeout=setTimeout(()=>close(s),10000)
         s.resolve(data);s.pending=null;s.reject=null

@@ -1,26 +1,71 @@
-.fgSettings{position:fixed;inset:0;margin:auto;width:min(454px,calc(100vw - 28px));max-height:88dvh;padding:0;background:var(--bg-popup);color:var(--text-primary);border:1px solid var(--border);border-radius:16px;box-shadow:var(--shadow-lg);font:inherit;overflow:hidden;font-variant-numeric:tabular-nums}
-.fgSettings[open]{display:flex;flex-direction:column}
-.fgSettings::backdrop{background:#04070d88}
-.fgSettings button{color:inherit;font:inherit;border:0;background:none;cursor:pointer;border-radius:6px}
-.fgSettings :focus-visible{outline:2px solid var(--accent);outline-offset:1px}
-.fgTop,.fgField,.fgSwitch,.fgDisk>div:first-child{display:flex;align-items:center;justify-content:space-between;gap:8px}
-.fgTop{padding:15px 18px 10px 22px;font-size:16px}
-.fgTop button{font-size:23px;width:30px;height:30px;color:var(--text-secondary);line-height:1}
-.fgTop button:hover,.fgSwitch:hover{background:var(--bg-card-hover)}
-.fgTabs{margin:0 20px 4px;display:flex;background:var(--bg-input);border-radius:9px;padding:3px;gap:3px}
-.fgTabs button{flex:1;padding:7px 0;font-weight:500;color:var(--text-secondary)}
-.fgTabs button[aria-pressed=true]{color:var(--text-primary);background:var(--bg-card-hover);box-shadow:var(--shadow-sm)}
-.fgContent{padding:4px 22px 18px;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin}
-.fgDisk{padding:14px 0 10px}.fgDisk+.fgDisk{border-top:1px solid var(--border)}
-.fgDisk b{font:600 14px var(--font-mono);min-width:32px;overflow-wrap:anywhere}
-.fgDisk span,.fgDisk small{color:var(--text-secondary);font-size:12px}
-.fgDisk strong{margin-left:auto}.fgDisk [role=meter]{height:7px;margin:9px 0 5px;background:var(--border);border-radius:6px}
+.filmGraph dialog.fgSettings {
+  /* The host brand token can be white. Pair white labels with a stable blue. */
+  --accent:#2563eb;
+  position:fixed;inset:0;margin:auto;padding:0;box-sizing:border-box;
+  width:min(360px,calc(100vw - 20px));max-width:none;max-height:calc(100dvh - 24px);
+  background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:15px;
+  box-shadow:0 20px 70px #0004;overflow:hidden;white-space:normal;text-align:left;
+  font:inherit;font-size:13px;line-height:1.4;font-variant-numeric:tabular-nums;
+}
+.filmGraph dialog.fgSettings[open]{display:flex;flex-direction:column}
+.fgSettings::backdrop{background:#090b117a}
+.fgSettingsFoot .fgHint{flex-basis:100%;color:var(--muted);font-size:12px}
+.fgSettings *{box-sizing:border-box}
+.filmGraph .fgSettings button,.fgSettings select {
+  font:inherit;color:inherit;background:none;border:0;border-radius:6px;padding:0;
+  cursor:pointer;display:flex;align-items:center;justify-content:center;gap:8px;min-width:0;
+}
+.filmGraph .fgSettings button:disabled{color:var(--muted);cursor:not-allowed}
+.filmGraph .fgSettings button:enabled:hover,.fgSettings summary:hover,.fgSettings select:hover{background:var(--surface)}
+.filmGraph .fgSettings :focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+.fgSettingsHead,.fgSettingsFoot{display:flex;align-items:center;gap:10px;flex:none;margin:0 15px}
+.fgSettingsHead{padding:10px 0;border-bottom:1px solid var(--line);font-size:16px}
+.fgSettingsHead b,.fgSettings h3,.fgSettings summary{font-weight:600}
+.fgSettings .fgBack{width:30px;height:30px}
+.fgSettingsBody{min-height:0;overflow:auto;overscroll-behavior:contain;padding:0 15px;scrollbar-width:thin}
+.fgSettingsBody h3,.fgStorage summary{margin:0;padding:12px 0 5px;font-size:14px;color:var(--ink)}
+.fgSettingsBody p{color:var(--muted);margin:5px 0 12px}
+.fgLayouts{margin:6px 0 2px;display:flex;background:var(--surface);box-shadow:inset 0 0 0 1px var(--line);border-radius:8px}
+.filmGraph .fgLayouts button{flex:1;min-height:34px;border-radius:8px 0 0 8px;font-weight:500}
+.filmGraph .fgLayouts button+button{border-radius:0 8px 8px 0}
+.filmGraph .fgSettings :is(.fgLayouts button[aria-pressed=true],.fgSave){background:var(--accent);color:white}
+.filmGraph .fgSettings :is(.fgLayouts button[aria-pressed=true],.fgSave):hover{background:color-mix(in srgb,var(--accent) 92%,black)}
+.filmGraph .fgSettings :is(.fgLayouts button[aria-pressed=true],.fgSave):focus-visible{outline-color:white;outline-offset:-4px}
+.fgMetric,.fgField,.fgStorage,.fgSettingsBody>.fgSwitch{border-bottom:1px solid var(--line)}
+.fgMetric,.fgField{display:flex;align-items:center;min-height:37px}
+.fgSettings .fgMetric[data-drop=true]{box-shadow:inset 0 -2px var(--accent);background:var(--surface)}
+.filmGraph .fgSettings .fgReorder{width:27px;min-height:35px;margin-right:4px;flex:none;color:var(--muted);cursor:grab;touch-action:none;user-select:none}
+.filmGraph .fgSettings .fgReorder:active{cursor:grabbing}
+.filmGraph .fgSettings .fgSwitch{width:100%;min-height:36px;justify-content:flex-start;text-align:left;padding:2px 3px}
+.filmGraph .fgSettingsBody>.fgSwitch{border-bottom:1px solid var(--line);border-radius:0}
+.fgMetricName{overflow-wrap:anywhere;min-width:0}
+.fgMetricName small{font-size:11px;display:block}
+.fgMetricIcon{display:flex;flex:none;margin-right:4px}
+.fgSwitch i{margin-left:auto;flex:none;width:33px;height:19px;border-radius:12px;padding:3px;background:color-mix(in srgb,var(--muted) 65%,var(--panel))}
+.fgSwitch i:before{content:'';display:block;width:13px;height:13px;border-radius:50%;background:white;box-shadow:0 1px 3px #0003}
+.fgSwitch[aria-checked=true] i{background:var(--accent)}
+.fgSwitch[aria-checked=true] i:before{transform:translateX(14px)}
+.fgSwitch:disabled i{opacity:.5}
+.fgField{justify-content:space-between;gap:8px;padding:4px 3px}
+.fgSettings .fgField select{display:block;appearance:auto;flex:none;width:112px;max-width:54%;padding:3px 6px;background:var(--surface);border:1px solid var(--line)}
+.fgSettings option{background:var(--panel);color:var(--ink)}
+.fgStorage{border:0}
+.fgStorage summary{cursor:pointer;padding:10px 3px;font-size:13px}
+.fgDisk{padding:7px 3px 12px}
+.fgDisk+.fgDisk{border-top:1px solid var(--line)}
+.fgDisk>div:first-child{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+.fgDisk b{overflow-wrap:anywhere}
+.fgDisk span,.fgDisk small{font-size:12px;color:var(--muted)}
+.fgDisk strong{margin-left:auto}
+.fgDisk [role=meter]{height:6px;background:var(--line);border-radius:4px;margin:7px 0 4px}
 .fgDisk i{display:block;height:100%;border-radius:inherit}
-.fgContent h3{font-size:12px;color:var(--text-secondary);font-weight:600;padding:13px 0 5px;border-bottom:1px solid var(--border);margin-bottom:4px}
-.fgPairs{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(164px,100%),1fr));column-gap:22px}
-.fgSettings .fgSwitch,.fgField{height:36px;padding:0 2px;font-size:13px}
-.fgSwitch i{width:30px;height:17px;border-radius:12px;background:var(--border-hover);padding:3px;flex:none}
-.fgSwitch i:before{content:'';display:block;width:11px;height:11px;background:white;border-radius:50%}
-.fgSwitch[aria-checked=true] i{background:#3488ef}.fgSwitch[aria-checked=true] i:before{transform:translateX(13px)}
-.fgField span{display:grid;grid-template-columns:62px 16px;gap:5px;align-items:center;color:var(--text-secondary);font-size:12px}
-.fgField input{width:100%;font:inherit;text-align:center;padding:4px;color:var(--text-primary);background:var(--bg-input);border:1px solid var(--border);border-radius:6px}
+.fgSettingsFoot{padding:12px 0;flex-wrap:wrap;border-top:1px solid var(--line)}
+.filmGraph .fgSettingsFoot button{flex:1;min-height:35px;font-weight:500}
+.filmGraph .fgSettingsFoot .fgReset{border:1px solid var(--line);background:var(--surface)}
+.filmGraph .fgSettingsFoot .fgReset:hover{border-color:var(--muted)}
+.fgSettingsFoot [role=alert]{flex-basis:100%;padding:4px 8px;border-left:3px solid var(--dsw-alias-state-error-primary,#ea6565)}
+.fgAnnouncement{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+@media (prefers-reduced-motion:no-preference){
+  .fgSettings button,.fgSwitch i{transition:background-color .15s}
+  .fgSwitch i:before{transition:transform .15s}
+}

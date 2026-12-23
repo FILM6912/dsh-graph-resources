@@ -1,17 +1,20 @@
 import os from 'node:os'
 import {remoteReader} from './remote.js'
+import {activity,linuxCounters} from './activity.js'
+import {mergeCards,windowsReader} from './windows.js'
 import {execFile} from 'node:child_process'
 import {promisify} from 'node:util'
 import {statfs,readFile} from 'node:fs/promises'
 import {join} from 'node:path'
 const run=promisify(execFile), win=process.platform==='win32'
 const system=join(process.env.SystemRoot || 'C:\\Windows','System32')
+const powershell=join(system,'WindowsPowerShell/v1.0/powershell.exe')
 const opts={windowsHide:true,timeout:3000,maxBuffer:128*1024}
 const gib=n=>n/2**30
 async function disks(){
   let roots=['/']
   if(win){
-    const {stdout}=await run(join(system,'WindowsPowerShell/v1.0/powershell.exe'),['-NoProfile','-NonInteractive','-Command','[IO.DriveInfo]::GetDrives() | Where-Object { $_.DriveType -eq "Fixed" -and $_.IsReady } | ForEach-Object { $_.Name }'],opts)
+    const {stdout}=await run(powershell,['-NoProfile','-NonInteractive','-Command','[IO.DriveInfo]::GetDrives() | Where-Object { $_.DriveType -eq "Fixed" -and $_.IsReady } | ForEach-Object { $_.Name }'],opts)
     roots=stdout.trim().split(/\s+/).filter(p=>/^[A-Z]:\\$/i.test(p))
   }else if(process.platform==='linux'){
     for(const line of (await readFile('/proc/mounts','utf8')).split('\n')){
@@ -26,7 +29,7 @@ async function disks(){
   }))).filter(Boolean)
 }
 export function parseGpu(text){
-  return text.trim().split(/\r?\n/).filter(Boolean).map(line=>{
+  return text.trim().split(/\r?\n/).filter(line=>line.split(',').length>=5).map(line=>{
     const parts=line.split(/,\s*/), [gpuUsage,used,total,temperature]=parts.splice(-4).map(v=>Number.isFinite(parseFloat(v))?parseFloat(v):null)
     return {device:parts.join(', '),gpuUsage,memoryUsage:used==null?null:used/1024,memoryTotal:total?total/1024:null,temperature}
   })
@@ -40,24 +43,41 @@ function ticks(){const cores=os.cpus();let idle=0,total=0
   return {idle,total,cpuName:cores[0]?.model||os.arch()}
 }
 export function sampler(){
-  let prev=ticks(),drive=[],nextDisk=0,pending,until=0
+  const worker=win?windowsReader(powershell):null
+  let prev=ticks(),drive=[],nextDisk=0,pending,until=0,lastCounters,nextGpu=0
   async function sample(){
-    const [cards]=await Promise.all([gpu().catch(()=>[]),Date.now()>nextDisk && disks().then(v=>{drive=v}).catch(()=>{drive=[]}).finally(()=>{nextDisk=Date.now()+30000})])
+    const [nvidia,counters]=await Promise.all([
+      Date.now()<nextGpu?[]:gpu().catch(error=>{
+        if(error.code==='ENOENT')nextGpu=Date.now()+60000
+        return []
+      }),
+      worker?worker.read().catch(()=>null):process.platform==='linux'?linuxCounters():null,
+      Date.now()>nextDisk && disks().then(v=>{drive=v}).catch(()=>{drive=[]}).finally(()=>{nextDisk=Date.now()+30000}),
+    ])
+    const cards=mergeCards(nvidia,counters?.cards)
+    const rates=activity(lastCounters,counters)
+    lastCounters=counters
     const now=ticks(),delta=now.total-prev.total
     const cpuUsage=delta>0?Math.max(0,Math.min(100,100*(1-(now.idle-prev.idle)/delta))):null
     prev=now
     const total=os.totalmem()
-    return {time:Date.now(),cpu:{cpuName:now.cpuName,cpuUsage,memoryUsage:gib(total-os.freemem()),memoryTotal:gib(total)},gpu:cards,drive}
+    return {time:Date.now(),cpu:{cpuName:now.cpuName,cpuUsage,memoryUsage:gib(total-os.freemem()),memoryTotal:gib(total)},gpu:cards,drive,...rates}
   }
-  return ()=>{
-    if(!pending || Date.now()>=until){until=Infinity;pending=sample().finally(()=>{until=Date.now()+700})}
+  function read(){
+    if(!pending || performance.now()>=until){
+      const start=performance.now()
+      until=Infinity
+      pending=sample().finally(()=>{until=start+700})
+    }
     return pending
   }
+  read.dispose=()=>worker?.dispose()
+  return read
 }
 export const inject=['connection','workspaceRegistry']
 export function apply(ctx){
   const read=sampler(),remote=remoteReader(parseGpu)
-  ctx.effect(()=>()=>remote.dispose())
+  ctx.effect(()=>()=>{read.dispose();remote.dispose()})
   ctx.effect(()=>ctx.connection.fetch.register({path:'/api/film-graph-resources',methods:['GET'],requestBody:'buffered',
     async fetch(request){
       const id=new URL(request.url).searchParams.get('workspace')
