@@ -41,7 +41,8 @@ if(process.env.TEST_AUTO){
   await page.setViewportSize({width:900,height:740})
   await page.evaluate(()=>document.querySelector('#app').parentElement.style.width='312px')
   await page.locator('.settings-btn').click()
-  for(const name of ['GPU','VRAM','Disk'])await page.getByRole('switch',{name,exact:true}).click()
+  // Optional providers warm up independently; CPU history can be ready first.
+  for(const name of ['GPU','VRAM','Disk'])await page.getByRole('switch',{name,exact:true}).click({timeout:20000})
   await page.locator('.fgSave').click()
   const fit=()=>page.locator('.fgScroll').evaluate(el=>({visible:el.clientHeight,content:el.scrollHeight,graphs:el.querySelectorAll('.fgChartLine').length}))
   const result=await fit();console.log(result)

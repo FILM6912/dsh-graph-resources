@@ -30,6 +30,39 @@ test('NVIDIA data wins over duplicate CIM readings, retaining other adapters', (
   assert.equal(mergeCards([], cards).length, 3)
 })
 
+test('blocked GPU and drive probes do not delay or duplicate other samples', async t => {
+  let now=0, release, probes=0, disposed=0
+  const blocked=new Promise(resolve=>{release=resolve})
+  const read=sampler({windows:true,clock:()=>now,readGpu:async()=>[],readDrives:()=>blocked.then(()=>[]),
+    reader:(_,kind)=>({dispose(){disposed++},async read(){
+      if(kind==='gpu'){
+        probes++
+        if(probes===1)return blocked
+        return {cards:[{name:'Recovered',id:'1',usage:23}]}
+      }
+      return kind==='disk'?{ms:now,disk:{a:now/4}}:{ms:now,net:{a:[now,now*2]}}
+    }})})
+  t.after(()=>{release(null);read.dispose()})
+  async function poll(){
+    now+=1000
+    const result=await read()
+    await new Promise(resolve=>setImmediate(resolve))
+    assert.ok(result.cpu.memoryTotal>0)
+    return result
+  }
+  await poll();await poll()
+  const before=await poll()
+  assert.equal(before.diskUsage,25)
+  assert.deepEqual(before.network,{rx:1000,tx:2000})
+  assert.equal(probes,1)
+  release(null)
+  await new Promise(resolve=>setImmediate(resolve))
+  await poll()
+  assert.equal((await poll()).gpu[0].gpuUsage,23)
+  read.dispose();assert.equal(disposed,3)
+  assert.throws(read,/disposed/)
+})
+
 test('live sampler coalesces parallel requests and preserves drive arrays', async t => {
   const read = sampler()
   t.after(read.dispose)

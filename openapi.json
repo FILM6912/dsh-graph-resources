@@ -105,6 +105,7 @@
     "schemas": {
       "Sample": {
         "type": "object",
+        "description": "Local CPU and memory are sampled independently. Optional providers return their latest completed readings. During startup or an outage GPU and drive arrays can be empty, and disk and network rates can be null until two counter samples are available.",
         "required": ["source", "time", "cpu", "gpu", "drive"],
         "properties": {
           "source": { "type": "string", "pattern": "^(Local|SSH · [a-zA-Z0-9_][a-zA-Z0-9_.-]*)$" },
