@@ -1,0 +1,161 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Graph Resources for DeepSeek Harness",
+    "version": "1.0.0",
+    "description": "The DSH host admits authenticated requests from trusted hosts and origins before dispatching to the plugin. Use the existing same-origin DSH session; no separate plugin credentials are needed."
+  },
+  "servers": [{ "url": ".", "description": "DeepSeek Harness application base URL" }],
+  "security": [{ "DesktopSession": [] }, { "WebSession": [] }],
+  "paths": {
+    "/api/film-graph-resources": {
+      "get": {
+        "operationId": "getResourceSample",
+        "summary": "Read one local or SSH workspace resource sample",
+        "description": "Returns a snapshot, not a history. Concurrent polls may share a sample. A remote mirror never falls back to local metrics on failure.",
+        "parameters": [
+          {
+            "name": "workspace",
+            "in": "query",
+            "description": "Registered DSH workspace ID, not a filesystem path. Missing or empty selects the local host. If repeated, only the first value is used. A registered remote-workspaces mirror selects its SSH host.",
+            "required": false,
+            "allowEmptyValue": true,
+            "schema": { "type": "string" },
+            "example": "workspace-1"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Resource sample. A missing or null counter is unavailable, not zero.",
+            "headers": {
+              "Cache-Control": { "required": true, "schema": { "type": "string", "const": "no-store" } }
+            },
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/Sample" },
+                "examples": {
+                  "local": {
+                    "value": {
+                      "source": "Local",
+                      "time": 1780344000000,
+                      "cpu": { "cpuName": "Intel Core Ultra 7 255U", "cpuUsage": 36, "memoryUsage": 21.34, "memoryTotal": 31.43 },
+                      "gpu": [{ "device": "NVIDIA GeForce RTX 4060", "gpuUsage": 48, "memoryUsage": 3.2, "memoryTotal": 8, "temperature": 61 }],
+                      "drive": [{ "drive_name": "C:\\", "total_Size": 476, "use_Size": 233.5 }],
+                      "diskUsage": 12,
+                      "network": { "rx": 125000, "tx": 24000 }
+                    }
+                  },
+                  "remote": {
+                    "value": {
+                      "source": "SSH · build-host",
+                      "time": 1780344001000,
+                      "cpu": { "cpuName": "x86_64", "cpuUsage": 21.6, "memoryUsage": 6.2, "memoryTotal": 16 },
+                      "gpu": [],
+                      "drive": [{ "drive_name": "/", "total_Size": 128, "use_Size": 57 }],
+                      "diskUsage": null,
+                      "network": null
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "DSH rejected the session before dispatch (plain body, no Content-Type).",
+            "content": { "*/*": { "schema": { "type": "string" }, "example": "unauthorized" } }
+          },
+          "403": {
+            "description": "DSH rejected the host or origin before dispatch (plain body, no Content-Type).",
+            "content": { "*/*": { "schema": { "type": "string" }, "example": "forbidden" } }
+          },
+          "404": {
+            "description": "The nonempty workspace ID is not in the DSH workspace registry.",
+            "content": {
+              "application/json": {
+                "schema": { "type": "object", "required": ["error"], "properties": { "error": { "type": "string", "const": "Workspace unavailable" } } },
+                "example": { "error": "Workspace unavailable" }
+              }
+            }
+          },
+          "503": {
+            "description": "Sampling failed, including invalid remote metadata, SSH errors or a timeout. The plugin uses the same message for local sampling exceptions. DSH can also reject admission before dispatch.",
+            "content": {
+              "application/json": {
+                "schema": { "type": "object", "required": ["error"], "properties": { "error": { "type": "string", "const": "SSH unavailable" } } },
+                "example": { "error": "SSH unavailable" }
+              },
+              "*/*": { "schema": { "type": "string" } }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "DesktopSession": {
+        "type": "apiKey", "in": "cookie", "name": "dsh-desktop-session",
+        "description": "Supplied privately by the DSH Desktop transport."
+      },
+      "WebSession": {
+        "type": "apiKey", "in": "cookie", "name": "dsh-auth-{digest}",
+        "description": "DSH web session cookie. The name is dynamic: {digest} represents the authority-specific suffix assigned by DSH, not a literal cookie name."
+      }
+    },
+    "schemas": {
+      "Sample": {
+        "type": "object",
+        "required": ["source", "time", "cpu", "gpu", "drive"],
+        "properties": {
+          "source": { "type": "string", "pattern": "^(Local|SSH · [a-zA-Z0-9_][a-zA-Z0-9_.-]*)$" },
+          "time": { "type": "integer", "format": "int64", "description": "DSH host Unix timestamp in milliseconds." },
+          "cpu": { "$ref": "#/components/schemas/Cpu" },
+          "gpu": { "type": "array", "description": "Detected adapters; empty if none are readable.", "items": { "$ref": "#/components/schemas/Gpu" } },
+          "drive": { "type": "array", "description": "Readable filesystem capacities, independent of disk activity.", "items": { "$ref": "#/components/schemas/Drive" } },
+          "diskUsage": { "$ref": "#/components/schemas/Percent", "description": "Busiest physical disk active time as a percentage, or null when unavailable." },
+          "network": {
+            "type": ["object", "null"],
+            "description": "Aggregate transfer rates, or null if unavailable.",
+            "required": ["rx", "tx"],
+            "properties": {
+              "rx": { "type": "number", "minimum": 0, "description": "Received bytes per second." },
+              "tx": { "type": "number", "minimum": 0, "description": "Transmitted bytes per second." }
+            }
+          }
+        }
+      },
+      "Percent": { "type": ["number", "null"], "minimum": 0, "maximum": 100, "description": "Utilization in percent; null if unavailable." },
+      "GiB": { "type": "number", "minimum": 0, "description": "Size in gibibytes (2^30 bytes)." },
+      "Cpu": {
+        "type": "object",
+        "required": ["cpuName", "cpuUsage", "memoryUsage", "memoryTotal"],
+        "properties": {
+          "cpuName": { "type": "string" },
+          "cpuUsage": { "$ref": "#/components/schemas/Percent" },
+          "memoryUsage": { "$ref": "#/components/schemas/GiB" },
+          "memoryTotal": { "$ref": "#/components/schemas/GiB" }
+        }
+      },
+      "Gpu": {
+        "type": "object",
+        "required": ["device", "gpuUsage", "memoryUsage", "memoryTotal", "temperature"],
+        "properties": {
+          "device": { "type": "string" },
+          "gpuUsage": { "$ref": "#/components/schemas/Percent" },
+          "memoryUsage": { "anyOf": [{ "$ref": "#/components/schemas/GiB" }, { "type": "null" }] },
+          "memoryTotal": { "anyOf": [{ "$ref": "#/components/schemas/GiB" }, { "type": "null" }] },
+          "temperature": { "type": ["number", "null"], "description": "GPU temperature in degrees Celsius, if available." }
+        }
+      },
+      "Drive": {
+        "type": "object",
+        "required": ["drive_name", "total_Size", "use_Size"],
+        "properties": {
+          "drive_name": { "type": "string", "description": "Drive root or mount path." },
+          "total_Size": { "$ref": "#/components/schemas/GiB" },
+          "use_Size": { "$ref": "#/components/schemas/GiB" }
+        }
+      }
+    }
+  }
+}

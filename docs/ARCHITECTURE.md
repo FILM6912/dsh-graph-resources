@@ -2,10 +2,10 @@
 
 ## เลือกจุดแก้ไข
 
-- **กราฟทั้งสองแพลตฟอร์ม** ใช้ `webview-ui/src/App.tsx`, `components/` และ `index.css` ร่วมกัน ตรวจทั้งสองหน้าจอเมื่อแก้ส่วนนี้
+- **กราฟ V2** แยกจาก VS Code โดยตรง ไม่เปลี่ยนไฟล์ใน `webview-ui` เมื่อแก้เฉพาะ DSH
 - **VS Code** เริ่มที่ `extension.js` และโหลดไฟล์จาก `media/dist/` ใช้ `npm run build:webview` ที่รากโครงการเมื่อมี dependencies ของ `webview-ui` แล้ว
 - **DSH ฝั่งโฮสต์** เริ่มที่ `dsh/index.js` เก็บตัวอย่าง CPU, RAM, GPU และดิสก์จากเครื่องนี้ หรือใช้ `dsh/remote.js` อ่านข้อมูลจากเครื่องปลายทาง
-- **DSH ฝั่งเว็บ** เริ่มที่ `dsh/build/src/entry.jsx` ซึ่งเลือก workspace และวางกราฟในแถบด้านข้าง `feed.js` แยกประวัติตาม workspace ส่วน `plot.js` ปรับกราฟตามขนาดพื้นที่ และ `settings.jsx` กับ `settings.css` ดูแลหน้าตั้งค่า
+- **DSH ฝั่งเว็บ** เริ่มที่ `dsh/build/src/entry.jsx` ซึ่งเลือก workspace และวางกราฟในแถบด้านข้าง `feed.js` แยกประวัติตาม workspace ส่วน `Monitor.jsx` จัดกลุ่มข้อมูลจาก `model.js` และ `Chart.jsx` วาด SVG ตามขนาดพื้นที่ `settings.jsx` และ `settings.css` ดูแลหน้าตั้งค่า
 
 ## บิลด์และทดสอบ DSH
 
@@ -15,9 +15,9 @@
 cd dsh/build
 npm ci --legacy-peer-deps
 node build.mjs
-node --test graph.test.mjs
+node --test graph.test.mjs ../metrics.test.mjs
 ```
 
-`build.mjs` สร้าง `dsh/client.js` โดยแทนที่ hook และหน้าตั้งค่าใน `App.tsx` ตอนบิลด์ แล้วคัดลอกเนื้อหาของ `_accumulateHistory(data)` จาก `extension.js` เข้า `feed.js` ด้วยการจับคู่ข้อความ ถ้าเปลี่ยนชื่อหรือรูปแบบโค้ดตรงนี้ ให้ตรวจว่ากราฟยังสะสมประวัติได้ อย่าแก้ไฟล์ที่บิลด์แล้วโดยตรง
+`build.mjs` รวม JSX และ CSS ใน `src` เข้า `dsh/client.js` โดยใช้ React ของ DSH อย่าแก้ไฟล์ที่บิลด์แล้วโดยตรง สัญญา HTTP อยู่ใน `openapi.json` ที่รากโครงการ
 
-ชุดทดสอบ Node ตรวจการแปลงข้อมูล GPU และรหัสโมดูลที่ไคลเอนต์ลงทะเบียนโดยไม่ต้องใช้ GPU จริง หากมี Edge, CPU Ryzen และ GPU NVIDIA ให้รัน `node check.mjs` ในโฟลเดอร์เดียวกันเพื่อตรวจการวาดกราฟ การปรับขนาด และหน้าตั้งค่า สคริปต์บันทึกภาพไว้เหนือรากโครงการหนึ่งระดับ ไม่ต้องตั้ง `TEST_MIRROR` สำหรับการทดสอบในเครื่อง
+ชุดทดสอบ Node ตรวจข้อมูลและรหัสโมดูลโดยไม่ต้องใช้ GPU จริง หากมี Edge ให้รัน `node check.mjs` เพื่อตรวจการวาดกราฟ การปรับขนาด และหน้าตั้งค่า ไม่ต้องตั้ง `TEST_MIRROR` สำหรับการทดสอบในเครื่อง

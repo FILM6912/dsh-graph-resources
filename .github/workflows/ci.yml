@@ -25,4 +25,4 @@ jobs:
       - run: node --check ../../extension.js
       - run: node --test graph.test.mjs
       - run: node build.mjs
-      - run: node --test graph.test.mjs
+      - run: node --test graph.test.mjs ../metrics.test.mjs

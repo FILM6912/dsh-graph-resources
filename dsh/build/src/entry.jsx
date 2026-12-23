@@ -1,5 +1,5 @@
-import App from '../../../webview-ui/src/App'
-import {Source,createFeed} from './feed.js'
+import Monitor from './Monitor.jsx'
+import {createFeed} from './feed.js'
 import {createPortal} from 'react-dom'
 const id='film-graph-resources'
 const sizeKey=id+'.dock-height'
@@ -53,15 +53,11 @@ function Graph({small=false,useSessions,useWorkspaces}){
   const ws=useWorkspaces(s=>s.phase==='ready'?s.items.find(w=>w.sessionIds.includes(sid)):null)
   const key=ws===null?null:ws?.workspaceId||''
   const feed=React.useMemo(()=>key===null?null:createFeed(key),[key])
-  const [status,setStatus]=React.useState(null)
-  React.useEffect(()=>feed?.subscribe(()=>setStatus({feed,label:feed.label,ok:!!feed.current})),[feed])
-  const active=feed&&status?.feed===feed?status:null
   const box=React.useRef(null)
-  return <div data-fg-box="" ref={box} style={{height:small?(height??'min(36vh, 400px)'):'100%',maxHeight:small?'70vh':undefined,width:'100%',minHeight:0}}>
+  return <div data-fg-box="" ref={box} style={{height:small?(height??'clamp(286px, 36vh, 400px)'):'100%',maxHeight:small?'70vh':undefined,width:'100%',minHeight:0}}>
     <style>{STYLE}</style>
     {small&&<ResizeHandle box={box} height={height} setHeight={setHeight}/>}
-    <div style={{fontSize:11,padding:'3px 10px',height:22,boxSizing:'border-box',whiteSpace:'nowrap',overflow:'hidden',textOverflow:'ellipsis'}}>{active?.label||'Connecting…'}{ws?.title?' · '+ws.title:''}</div>
-    <div className={small?'filmSmall':''} style={{height:small?'calc(100% - 34px)':'calc(100% - 22px)'}}>{active?.ok&&<Source.Provider value={feed}><App key={key}/></Source.Provider>}</div>
+    <Monitor key={key} feed={feed} title={ws?.title} small={small}/>
   </div>
 }
 function Sidebar({useSessions,useWorkspaces}){
